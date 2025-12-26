@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <title>WB → Sheets (batch)</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 900px; margin: 20px auto; }
+    textarea { width: 100%; height: 240px; }
+    button { padding: 10px 14px; margin-right: 8px; }
+    #log { white-space: pre-wrap; background: #f6f6f6; padding: 10px; border-radius: 8px; }
+    .hint { color:#555; font-size:13px; }
+  </style>
+</head>
+<body>
+  <h2>WB → Google Sheets</h2>
+  <div class="hint">Вставь ссылки WB (по одной на строку). Нажми “Старт”.</div>
+  <textarea id="links" placeholder="https://www.wildberries.ru/catalog/274761824/detail.aspx"></textarea>
+  <div style="margin:10px 0;">
+    <button id="start">Старт</button>
+  </div>
+  <div id="log">Готов.</div>
+
+<script>
+const WEBAPP_URL = "https://script.google.com/macros/s/AKfycbzdEtnt6QevBf1fZDDcsyInHOsMbnoW7-NFxUI7nC9ByZ7DdeCIXcSIETQe3nGNN8OPUQ/exec";
+const SECRET = "my_secret_123";
+
+const log = (t) => document.getElementById("log").textContent = t;
+
+function extractNmId(url) {
+  const m = url.match(/\/catalog\/(\d+)\/detail\.aspx/i);
+  return m ? m[1] : null;
+}
+
+async function sendBatch(items) {
+  const r = await fetch(WEBAPP_URL, {
+    method: "POST",
+    headers: {"Content-Type":"application/json"},
+    body: JSON.stringify({ secret: SECRET, items })
+  });
+  return await r.text();
+}
+
+document.getElementById("start").onclick = async () => {
+  const urls = document.getElementById("links").value
+    .split("\n").map(s => s.trim()).filter(Boolean);
+
+  const items = urls.map(u => ({ url: u, nmId: extractNmId(u) }))
+    .filter(x => x.nmId);
+
+  const bad = urls.length - items.length;
+  if (!items.length) { log("Не нашёл ни одной корректной WB-ссылки."); return; }
+
+  log(`Ссылок: ${urls.length}\nКорректных: ${items.length}\nНекорректных: ${bad}\nОтправляю в обработку...`);
+
+  // отправляем пачками по 50, чтобы не грузить WebApp
+  let sent = 0;
+  for (let i = 0; i < items.length; i += 50) {
+    const batch = items.slice(i, i+50);
+    const resp = await sendBatch(batch);
+    sent += batch.length;
+    log(`Отправлено: ${sent}/${items.length}\nОтвет WebApp: ${resp}\nНекорректных ссылок: ${bad}`);
+    await new Promise(r => setTimeout(r, 300));
+  }
+
+  log(`Готово.\nОтправлено: ${sent}\nНекорректных: ${bad}\nСмотри лист “ВБ Кабинеты”.`);
+};
+</script>
+</body>
+</html>
